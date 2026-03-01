@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Bouncing GIF Overlay GitHub Version</title>
+<style>
+body { margin:0; overflow:hidden; background: rgba(0,0,0,0); font-family:sans-serif; }
+#settings { position: fixed; top:20px; left:20px; background: rgba(0,0,0,0.9); color:white; padding:15px; border-radius:10px; display:none; z-index:9999; }
+button { margin-top:6px; padding:6px 10px; cursor:pointer; }
+.object { position:absolute; user-select:none; pointer-events:none; transform-origin:center center; }
+.slot { margin-bottom:6px; }
+.slot span { margin-left:5px; font-size:12px; color:#aaa; }
+</style>
+</head>
+<body>
+
+<div id="settings">
+<h3>Physics Settings</h3>
+Gravity: <input type="range" id="gravity" min="0.1" max="2" step="0.05" value="0.6"><br><br>
+<button onclick="enableNoLoss()">NO LOSS MODE</button><br><br>
+
+<b>GIF Slots:</b><br>
+<div class="slot">Slot 1 <span id="name0"></span></div>
+<div class="slot">Slot 2 <span id="name1"></span></div>
+<div class="slot">Slot 3 <span id="name2"></span></div>
+<div class="slot">Slot 4 <span id="name3"></span></div><br>
+
+<button onclick="spawnObject()">Add Object</button><br><br>
+<button onclick="saveSettings()">Save Settings</button>
+<button onclick="loadSettings()">Load Settings</button>
+</div>
+
+<script>
+// ----- Settings -----
+let gravity = 0.6;
+let noLossMode = false;
+let objects = [];
+let gifSlots = [
+  "https://i.imgur.com/3Y1Xf3Z.gif",
+  "https://i.imgur.com/WX0qXxv.gif",
+  "https://i.imgur.com/2qLxSx9.gif",
+  "https://i.imgur.com/Q5Zs2nM.gif"
+];
+let gifNames = [
+  "GIF1",
+  "GIF2",
+  "GIF3",
+  "GIF4"
+];
+
+const collisionRadiusFactor = 0.6;
+const gravitySlider = document.getElementById("gravity");
+gravitySlider.oninput = e => gravity = parseFloat(e.target.value);
+
+function enableNoLoss(){ noLossMode = true; }
+
+function updateSlotNames(){
+  for(let i=0;i<4;i++){
+    const nameSpan = document.getElementById("name"+i);
+    nameSpan.textContent = gifNames[i] || "";
+  }
+}
+
+// ----- Spawn objects -----
+function spawnObject(){
+  const available = gifSlots.filter(g=>g);
+  if(available.length===0) return;
+  const src = available[Math.floor(Math.random()*available.length)];
+  const img=document.createElement("img"); img.src=src; img.className="object"; img.style.width="120px";
+  document.body.appendChild(img);
+  objects.push({ el: img, x: Math.random()*(window.innerWidth-120), y:0, vx:(Math.random()-0.5)*10, vy:-Math.random()*10-5, size:120, radius:120*collisionRadiusFactor, rotation:0, angularVelocity:0 });
+}
+
+// ----- Collisions -----
+function rotate(v, angle){ return { x:v.x*Math.cos(angle)-v.y*Math.sin(angle), y:v.x*Math.sin(angle)+v.y*Math.cos(angle) }; }
+function collide(a,b){
+  const dx=b.x-a.x, dy=b.y-a.y;
+  const dist=Math.sqrt(dx*dx+dy*dy);
+  const minDist=a.radius+b.radius;
+  if(dist<minDist){
+    const angle=Math.atan2(dy,dx), overlap=minDist-dist;
+    const pushX=Math.cos(angle)*overlap/2, pushY=Math.sin(angle)*overlap/2;
+    a.x-=pushX; a.y-=pushY; b.x+=pushX; b.y+=pushY;
+
+    const v1=rotate({x:a.vx,y:a.vy}, -angle);
+    const v2=rotate({x:b.vx,y:b.vy}, -angle);
+    const u1x=v2.x, u2x=v1.x;
+    v1.x=noLossMode? u1x : u1x*0.9; v2.x=noLossMode? u2x : u2x*0.9;
+    const finalV1=rotate(v1, angle), finalV2=rotate(v2, angle);
+    a.vx=finalV1.x; a.vy=finalV1.y; b.vx=finalV2.x; b.vy=finalV2.y;
+
+    const spinAmount=(Math.random()*10+5)*(Math.random()<0.5?-1:1);
+    a.angularVelocity += spinAmount; b.angularVelocity -= spinAmount;
+  }
+}
+
+// ----- Update loop -----
+function update(){
+  for(let obj of objects){
+    obj.vy+=gravity; obj.x+=obj.vx; obj.y+=obj.vy;
+    if(obj.x<=0){ obj.x=0; obj.vx=noLossMode?-obj.vx:-obj.vx*0.9; }
+    if(obj.x+obj.size>=window.innerWidth){ obj.x=window.innerWidth-obj.size; obj.vx=noLossMode?-obj.vx:-obj.vx*0.9; }
+    if(obj.y+obj.size>=window.innerHeight){ obj.y=window.innerHeight-obj.size; obj.vy=noLossMode?-Math.abs(obj.vy):-obj.vy*0.9; obj.angularVelocity*=0.8; }
+    if(obj.y<=0){ obj.y=0; obj.vy=-obj.vy; }
+    obj.rotation+=obj.angularVelocity; obj.angularVelocity*=0.99;
+  }
+  for(let i=0;i<objects.length;i++){ for(let j=i+1;j<objects.length;j++){ collide(objects[i],objects[j]); } }
+  for(let o of objects){ o.el.style.left=o.x+"px"; o.el.style.top=o.y+"px"; o.el.style.transform=`rotate(${o.rotation}deg)`; }
+  requestAnimationFrame(update);
+}
+update();
+
+// ----- Save / Load -----
+function saveSettings(){
+  const data = { gifSlots, gifNames, gravity, noLossMode };
+  localStorage.setItem("overlaySettings", JSON.stringify(data));
+  alert("Settings saved!");
+}
+
+function loadSettings(){
+  const saved = JSON.parse(localStorage.getItem("overlaySettings"));
+  if(!saved){ alert("No saved settings!"); return; }
+  gifSlots = saved.gifSlots || gifSlots;
+  gifNames = saved.gifNames || gifNames;
+  gravity = saved.gravity || 0.6;
+  noLossMode = saved.noLossMode || false;
+  gravitySlider.value = gravity;
+  updateSlotNames();
+  alert("Settings loaded!");
+}
+
+// SHIFT+S toggle
+document.addEventListener("keydown",e=>{ if(e.shiftKey && e.key.toLowerCase()==="s"){ const panel=document.getElementById("settings"); panel.style.display=panel.style.display==="none"?"block":"none"; } });
+
+// Initialize names
+updateSlotNames();
+</script>
+</body>
+</html>
